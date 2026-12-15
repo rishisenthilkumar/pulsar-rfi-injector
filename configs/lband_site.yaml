@@ -1,0 +1,11 @@
+# RFI + instrument effects to inject into your own L-band archives (scripts/inject_rfi.py)
+seed: 11
+rfi:
+  environment: lband_site      # none | random | uhf_site | lband_site | sband_site | cband_site | quiet | all
+  strength_scale: 1.0
+  mask_threshold: 0.1          # truth mask = rms of injected RFI across phase > 0.1 sigma
+  events:                      # optional extra emitters of your own
+    - {kind: bursty, f_lo: 1350, f_hi: 1352, strength: 10, duty: 0.3}
+instrument:
+  drop_blocks: 0               # set >0 to also kill contiguous channel blocks
+  drop_subint_frac: 0.0

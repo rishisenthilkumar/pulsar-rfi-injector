@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rfinject"
+version = "0.1.0"
+description = "Realistic RFI and instrument effects for folded pulsar archives, with exact ground truth"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22", "pyyaml>=6"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.5"]
+test = ["pytest", "matplotlib>=3.5"]
+# PSRCHIVE archives need the psrchive Python bindings: conda install -c conda-forge psrchive
+
+[project.scripts]
+rfinject = "rfinject.cli:main"
+
+[tool.setuptools]
+packages = ["rfinject"]

@@ -1,0 +1,4 @@
+seed: 2
+rfi:
+  environment: cband_site    # 5G n78, C-band satellite downlinks, Wi-Fi 5 GHz, weather radar, lightning
+  mask_threshold: 0.1

@@ -1,0 +1,21 @@
+# Hand-placed emitters of every kind, plus instrument effects
+seed: 3
+rfi:
+  mask_threshold: 0.1
+  events:
+    - {kind: cw,        f_lo: 1299.5, f_hi: 1300.5, strength: 3,  duty: 1.0}
+    - {kind: bursty,    f_lo: 1350,   f_hi: 1360,   strength: 8,  duty: 0.4}    # bumps/steps/spikes/ripples/noise
+    - {kind: impulsive, f_lo: 0,      f_hi: 1.0e5,  strength: 60, width_s: 1.0e-3}
+    - {kind: periodic,  f_lo: 1280,   f_hi: 1284,   strength: 20, duty: 1.0, period_s: 0.0521, width_s: 2.0e-3}
+    - {kind: swept,     f_lo: 1250,   f_hi: 1250.5, strength: 6,  rate_mhz_s: 0.08}
+instrument:
+  bandpass: true
+  edge_frac: 0.08
+  slope_db: 2.0
+  ripple_frac: 0.03
+  ripple_mhz: 25.0
+  gain_drift: 0.01
+  drop_blocks: 1
+  drop_block_chans: 8
+  drop_subint_frac: 0.03
+  drop_cell_frac: 0.005

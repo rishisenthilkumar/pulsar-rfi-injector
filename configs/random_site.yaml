@@ -1,0 +1,8 @@
+# A different random RFI environment for every archive (change seed per run)
+seed: 1
+rfi:
+  environment: random        # in-band presets at random + generic events
+  p_preset: 0.5              # chance each in-band preset is active
+  n_random: 4                # mean number of extra generic events
+  strength_scale: 1.0
+  mask_threshold: 0.1
