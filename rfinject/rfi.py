@@ -295,6 +295,7 @@ def plan_events(cfg, fmin, fmax, rng):
 
 
 ALLOWED = {"environment", "presets", "events", "strength_scale", "n_random", "p_preset", "pol_frac",
+           "mask_threshold_phase",
            "mask_threshold"}
 
 
@@ -302,11 +303,19 @@ def apply(data: np.ndarray, freqs: np.ndarray, chan_bw: float, times: np.ndarray
           P: float, DM: float, fref: float, sigma, cfg: dict, rng: np.random.Generator,
           dedispersed: bool = True):
     """Add RFI to data (nsub, npol, nchan, nbin) in place. sigma: per-sample noise (scalar or
-    (nchan,)). Returns (data, truth) with truth = dict(rfi_mask, rfi_power, events)."""
+    (nchan,)). Returns (data, truth) with truth = dict(rfi_mask, rfi_power, rfi_level, events,
+    rfi_profile, rfi_mask_phase).
+
+    rfi_profile (nchan, nbin): injected RFI summed over subints, in units of one subint's noise sigma.
+    rfi_mask_phase (nchan, nbin): 1 where that sum, minus its per-channel median, exceeds
+    mask_threshold_phase (default 1) times the noise of the summed profile (sigma * sqrt(nsub)),
+    i.e. where the RFI is visible in the time-scrunched phase-frequency plot."""
     nsub, npol, nchan, nbin = data.shape
     empty = {"rfi_mask": np.zeros((nsub, nchan), np.uint8),
              "rfi_power": np.zeros((nsub, nchan), np.float32),
-             "rfi_level": np.zeros((nsub, nchan), np.float32), "events": []}
+             "rfi_level": np.zeros((nsub, nchan), np.float32), "events": [],
+             "rfi_profile": np.zeros((nchan, nbin), np.float32),
+             "rfi_mask_phase": np.zeros((nchan, nbin), np.uint8)}
     if not cfg:
         return data, empty
     unknown = set(cfg) - ALLOWED
@@ -338,9 +347,13 @@ def apply(data: np.ndarray, freqs: np.ndarray, chan_bw: float, times: np.ndarray
     level = total.mean(axis=-1).astype(np.float32)
     power = total.std(axis=-1).astype(np.float32)
     thr = float(cfg.get("mask_threshold", 0.1))
+    prof = total.sum(axis=0)
+    resid = prof - np.median(prof, axis=-1, keepdims=True)
+    mask_ph = np.abs(resid) > float(cfg.get("mask_threshold_phase", 1.0)) * np.sqrt(nsub)
     for ev in evs:   # json-friendly
         for k, v in list(ev.items()):
             if isinstance(v, (np.floating, np.integer)):
                 ev[k] = v.item()
     return data, {"rfi_mask": (power > thr).astype(np.uint8), "rfi_power": power, "rfi_level": level,
-                  "events": evs}
+                  "events": evs, "rfi_profile": prof.astype(np.float32),
+                  "rfi_mask_phase": mask_ph.astype(np.uint8)}

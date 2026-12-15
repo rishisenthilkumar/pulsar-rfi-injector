@@ -75,17 +75,18 @@ def test_cli_demo(tmp_path):
 
 
 def test_plot_and_empty_mask(tmp_path):
-    import pytest
     pytest.importorskip("matplotlib")
-    from rfinject.cli import plot, pick_subint
-    from rfinject.demo import demo_archive
+    from rfinject.cli import plot
     d = demo_archive()
     _, _, t0 = inject_into(d["data"], d["weights"], d["freqs"], d["period"], d["dm"], d["t_sub"],
                            {"rfi": {"events": []}}, 1)
-    assert t0["rfi_mask"].sum() == 0          # the pulse never enters the truth mask
+    assert t0["rfi_mask"].sum() == 0 and t0["rfi_mask_phase"].sum() == 0   # the pulse never enters the mask
     cfg = {"rfi": {"events": [{"kind": "impulsive", "f_lo": 1200.0, "f_hi": 1600.0, "strength": 20.0,
                                "width_s": 1.0e-3}]}}
     data, _, t = inject_into(d["data"], d["weights"], d["freqs"], d["period"], d["dm"], d["t_sub"], cfg, 2)
-    assert pick_subint(t) == t["events"][0]["subint"]
+    nchan, nbin = t["rfi_mask_phase"].shape
+    assert nbin == d["data"].shape[-1]
+    assert t["rfi_mask_phase"].any(axis=1).mean() > 0.9          # broadband impulse hits nearly every channel
+    assert t["rfi_mask_phase"].sum(axis=1).max() <= 0.1 * nbin   # but only a few phase bins per channel
     plot(d["data"], data, t, d["freqs"], "test", tmp_path / "p.png")
     assert (tmp_path / "p.png").stat().st_size > 1000
