@@ -32,6 +32,21 @@ pip install -e ".[plot]"          # numpy, pyyaml (+ matplotlib for --plot)
 # for PSRCHIVE archives: conda install -c conda-forge psrchive
 ```
 
+## Realistic wideband example (800–3000 MHz)
+
+```bash
+rfinject --demo --config configs/wideband_800_3000.yaml --out wideband/ --plot
+```
+
+A synthetic pulsar (spectral index −1.4, 1024 channels, 512 bins) observed at a busy site from
+UHF to S band: LTE800, GSM900, DME, SSR/ADS-B, L-band ATC radar, GPS, GLONASS, Galileo, BeiDou,
+Iridium, Inmarsat, LTE1800, UMTS2100, Wi-Fi 2.4 GHz, LTE2600, a drifting carrier and lightning.
+The two curves are lightning strikes: they are not dispersed, so in a dedispersed archive they
+show up as inverted dispersion sweeps that wrap around in phase. Sources that show up in the
+mask are labelled on the right.
+
+![wideband 800-3000 MHz](docs/demo_wideband_800_3000.png)
+
 ## Quick start
 
 ```bash
@@ -71,7 +86,8 @@ LTE1800, UMTS2100, LTE2600, 5G n78, DME, SSR/ADS-B, L-band ATC radar, GPS L1/L2/
 Galileo E6, BeiDou B1, Iridium, Inmarsat, C-band satellite downlinks, a drifting carrier, Wi-Fi
 2.4/5 GHz, C-band weather radar, lightning, electric fences and mains harmonics.
 
-The environments are `uhf_site`, `lband_site`, `sband_site`, `cband_site`, `quiet` and `all`.
+The environments are `uhf_site`, `lband_site`, `sband_site`, `cband_site`, `wideband_site`
+(800–3000 MHz), `quiet` and `all`.
 `random` picks in-band presets at random and adds generic events, so each archive gets a
 different site.
 
@@ -80,7 +96,8 @@ different site.
 ```yaml
 seed: 1
 rfi:
-  environment: lband_site      # none | random | uhf_site | lband_site | sband_site | cband_site | quiet | all
+  environment: lband_site      # none | random | uhf_site | lband_site | sband_site | cband_site |
+                               # wideband_site | quiet | all
   presets: [Iridium]           # extra named emitters (always added if in band)
   events:                      # your own emitters
     - {kind: cw,        f_lo: 1299.5, f_hi: 1300.5, strength: 3, duty: 1.0}
@@ -91,6 +108,16 @@ rfi:
   p_preset: 0.5                # random mode: chance each in-band preset is active
   pol_frac: null               # npol=4: polarised fraction of the RFI (null = random)
   mask_threshold: 0.1          # rfi_mask = rfi_power > 0.1 sigma
+  mask_threshold_phase: 1.0    # rfi_mask_phase = summed RFI > 1 sigma of the summed noise
+  cw_fluct: [0.02, 0.2]        # carriers' modulation depth within a subint (larger = brighter rows)
+demo:                          # only used with --demo: the synthetic archive
+  fc: 1400.0                   # MHz
+  bw: 400.0
+  nchan: 128
+  nbin: 256
+  nsub: 32
+  snr_per_cell: 3.0            # pulse peak / noise per cell at 1400 MHz
+  spectral_index: 0.0
 instrument:
   bandpass: true               # edge roll-off, dB slope, standing-wave ripple, gain drift
   edge_frac: 0.08
@@ -116,6 +143,8 @@ See `configs/` for ready-made examples.
 | `rfi_mask` | (nsub, nchan) | `rfi_power > mask_threshold` |
 | `rfi_power` | (nsub, nchan) | rms of the injected RFI across phase, in σ: the part that survives baseline removal |
 | `rfi_level` | (nsub, nchan) | mean injected level, in σ (a flat offset, removed by `remove_baseline`) |
+| `rfi_mask_phase` | (nchan, nbin) | where the injected RFI, summed over subints, is above `mask_threshold_phase` × the summed noise (the mask in the plot) |
+| `rfi_profile` | (nchan, nbin) | the injected RFI summed over subints, in units of one subint's σ |
 | `dropped` | (nsub, nchan) | dead or lost cells (also weight 0, data 0) |
 | `meta` | JSON | config, period, DM, σ per channel, and every event with its parameters |
 

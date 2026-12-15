@@ -1,0 +1,24 @@
+# Realistic wideband scenario, 800-3000 MHz (UHF + L + S band in one receiver).
+# Try it:  rfinject --demo --config configs/wideband_800_3000.yaml --out wideband/ --plot
+# On your own archives, drop the demo: block.
+seed: 7
+demo:                          # synthetic archive used by --demo
+  fc: 1900.0                   # MHz
+  bw: 2200.0                   # MHz -> 800-3000 MHz
+  nchan: 1024                  # ~2.1 MHz channels
+  nbin: 512
+  nsub: 32
+  snr_per_cell: 1.5            # pulse peak / noise per cell at 1400 MHz
+  spectral_index: -1.4         # pulse fades towards 3 GHz, as real pulsars do
+rfi:
+  environment: wideband_site   # LTE800, GSM900, DME, ADS-B/SSR, L-band ATC radar, GNSS (GPS/GLONASS/
+                               # Galileo/BeiDou), Iridium, Inmarsat, LTE1800, UMTS2100, WiFi 2.4 GHz,
+                               # LTE2600, a drifting carrier and lightning
+  presets: [Lightning]         # make sure at least one lightning strike is in the example
+  strength_scale: 3.0           # a busy site
+  cw_fluct: [0.3, 1.0]          # carriers modulate strongly within a subint (default 0.02-0.2),
+                                # so they leave bright noisy rows after folding, as in real data
+  mask_threshold_phase: 1.0    # mask = injected RFI above 1 sigma of the summed noise
+instrument:
+  drop_blocks: 0
+  drop_subint_frac: 0.0

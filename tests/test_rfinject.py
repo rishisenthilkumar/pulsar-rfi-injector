@@ -90,3 +90,15 @@ def test_plot_and_empty_mask(tmp_path):
     assert t["rfi_mask_phase"].sum(axis=1).max() <= 0.1 * nbin   # but only a few phase bins per channel
     plot(d["data"], data, t, d["freqs"], "test", tmp_path / "p.png")
     assert (tmp_path / "p.png").stat().st_size > 1000
+
+
+def test_wideband_demo_config(tmp_path):
+    from pathlib import Path
+    cfg = Path(__file__).resolve().parents[1] / "configs" / "wideband_800_3000.yaml"
+    main(["--demo", "--config", str(cfg), "--out", str(tmp_path)])
+    d = np.load(tmp_path / "demo+rfi.npz")
+    assert d["data"].shape == (32, 1, 1024, 512)
+    assert d["freqs"].min() > 800 and d["freqs"].max() < 3000
+    srcs = {e["source"] for e in json.loads(str(d["meta"]))["rfi_events"]}
+    assert {"GSM900", "WiFi_2G4", "GPS_L1", "Lightning"} <= srcs
+    assert d["rfi_mask_phase"].shape == (1024, 512)

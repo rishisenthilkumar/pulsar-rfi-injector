@@ -36,6 +36,39 @@ def list_presets():
     print("environment random: in-band presets at random plus generic events")
 
 
+def _label_sources(a, events, mask, freqs, fmin, fmax):
+    """Name each band-limited RFI source that is visible in the mask, at the right edge of the panel."""
+    span = fmax - fmin
+    cen = {}
+    for e in events:
+        src = e.get("source", "user")
+        if src == "user" or e["kind"] == "swept" or e["f_hi"] - e["f_lo"] > 0.5 * span:
+            continue
+        ch = (freqs >= e["f_lo"] - 1) & (freqs <= e["f_hi"] + 1)
+        if not ch.any() or mask[ch].mean(axis=1).max() < 0.05:
+            continue                     # too weak to show up: do not label it
+        cen.setdefault(src, []).append(0.5 * (max(e["f_lo"], fmin) + min(e["f_hi"], fmax)))
+    if not cen:
+        return
+    items = []
+    for k, v in cen.items():             # one label per cluster (e.g. GLONASS has two bands)
+        v = np.sort(v)
+        for grp in np.split(v, np.flatnonzero(np.diff(v) > 0.05 * span) + 1):
+            items.append((float(np.median(grp)), k))
+    items.sort()
+    gap = 0.03 * span
+    ys = []
+    for c, _ in items:   # push labels apart so they do not overlap
+        ys.append(max(c, ys[-1] + gap) if ys else c)
+    over = ys[-1] - (fmax - 0.01 * span)
+    if over > 0:
+        ys = [y - over for y in ys]
+    for (c, k), y in zip(items, ys):
+        a.annotate(k, xy=(1.0, c), xytext=(1.03, y), xycoords=("axes fraction", "data"),
+                   textcoords=("axes fraction", "data"), fontsize=8, va="center",
+                   arrowprops=dict(arrowstyle="-", lw=0.5, color="0.4"))
+
+
 def plot(before, after, truth, freqs, title, path):
     """Three phase x frequency panels, summed over subints: pulse, pulse + RFI, RFI mask."""
     import matplotlib
@@ -51,8 +84,9 @@ def plot(before, after, truth, freqs, title, path):
         return x - np.median(x, axis=1, keepdims=True)
 
     pb, pa = pf(before), pf(after)
-    v = np.percentile(np.abs(pa), 99.5)
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8), sharey=True)
+    v = np.percentile(np.abs(pb), 99.5)           # same scale for both, set by the clean data
+    tall = (f.max() - f.min()) > 1000
+    fig, ax = plt.subplots(1, 3, figsize=(16, 9.5 if tall else 4.8), sharey=True)
     for a, img, t in ((ax[0], pb, "pulse"), (ax[1], pa, "pulse + injected RFI")):
         a.imshow(img, aspect="auto", origin="lower", extent=ext, vmin=-0.3 * v, vmax=v, interpolation="nearest")
         a.set(xlabel="phase (turns)", title=t)
@@ -62,6 +96,9 @@ def plot(before, after, truth, freqs, title, path):
     ax[2].imshow(m, aspect="auto", origin="lower", extent=ext, interpolation="nearest")
     ax[2].set(xlabel="phase (turns)", title="RFI mask (red), dropped channels (grey)")
     ax[0].set_ylabel("frequency (MHz)")
+    if tall:
+        ax[0].set_yticks(np.arange(np.ceil(f.min() / 100) * 100, f.max(), 100))
+    _label_sources(ax[2], truth.get("events", []), truth["rfi_mask_phase"], freqs, f.min(), f.max())
     fig.suptitle(title)
     fig.tight_layout()
     fig.savefig(path, dpi=80)
@@ -71,7 +108,7 @@ def plot(before, after, truth, freqs, title, path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="*")
-    ap.add_argument("--config", help="YAML with rfi: / instrument: / seed:")
+    ap.add_argument("--config", help="YAML with rfi: / instrument: / seed: (and demo: for --demo)")
     ap.add_argument("--out", default="injected")
     ap.add_argument("--period", type=float, help="spin period, s (if not in the file)")
     ap.add_argument("--dm", type=float, help="DM (default: from the file, else 0)")
@@ -97,7 +134,7 @@ def main(argv=None):
     sources = []
     if a.demo:
         from .demo import demo_archive
-        d = demo_archive()
+        d = demo_archive(**(cfg.get("demo") or {}))
         sources.append(("demo", dict(data=d["data"], weights=d["weights"], freqs=d["freqs"], name="demo",
                                      group="demo", source="DEMO", period=d["period"], dm=d["dm"],
                                      t_sub=d["t_sub"], dedispersed=True, centre_freq=None, archive=None)))

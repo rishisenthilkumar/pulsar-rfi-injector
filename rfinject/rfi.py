@@ -98,6 +98,9 @@ GROUPS = {
     "sband_site": ["UMTS2100", "LTE2600", "WiFi_2G4", "5G_n78", "Lightning"],
     "cband_site": ["5G_n78", "Sat_Cband_downlink", "WiFi_5G", "Weather_radar_C", "Lightning"],
     "quiet": ["GPS_L1", "Iridium"],
+    "wideband_site": ["LTE800", "GSM900", "DME", "SSR_ADSB", "ATC_radar_L", "GPS_L1", "GPS_L2", "GPS_L5",
+                      "GLONASS", "Galileo_E6", "BeiDou_B1", "Iridium", "Inmarsat", "LTE1800", "UMTS2100",
+                      "WiFi_2G4", "LTE2600", "Drifting_carrier", "Lightning"],
 }
 GROUPS["all"] = list(PRESETS)
 
@@ -239,7 +242,7 @@ def render_event(ev, freqs, chan_bw, times, t_sub, P, nbin, rng):
     ev["active_subints"] = np.flatnonzero(active).tolist()
     for i in np.flatnonzero(active):
         if kind == "cw":
-            frac = rng.uniform(0.02, 0.2)
+            frac = rng.uniform(*ev.get("fluct", (0.02, 0.2)))
             prof = 1 + frac * rng.standard_normal((on.size, nbin))
             cube[i, on] = S * w[on, None] * prof
         elif kind == "bursty":
@@ -295,7 +298,7 @@ def plan_events(cfg, fmin, fmax, rng):
 
 
 ALLOWED = {"environment", "presets", "events", "strength_scale", "n_random", "p_preset", "pol_frac",
-           "mask_threshold_phase",
+           "mask_threshold_phase", "cw_fluct",
            "mask_threshold"}
 
 
@@ -322,6 +325,10 @@ def apply(data: np.ndarray, freqs: np.ndarray, chan_bw: float, times: np.ndarray
     if unknown:
         raise ValueError(f"unknown rfi keys: {sorted(unknown)}")
     evs = plan_events(cfg, float(freqs.min() - abs(chan_bw) / 2), float(freqs.max() + abs(chan_bw) / 2), rng)
+    if "cw_fluct" in cfg:   # within-subint modulation depth of carriers (fraction of their level)
+        for ev in evs:
+            if ev["kind"] == "cw":
+                ev.setdefault("fluct", [float(x) for x in cfg["cw_fluct"]])
     total = np.zeros((nsub, nchan, nbin))
     pol = np.zeros((nsub, 3, nchan, nbin)) if npol == 4 else None
     for ev in evs:
