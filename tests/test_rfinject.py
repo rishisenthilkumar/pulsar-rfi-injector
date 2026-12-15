@@ -72,3 +72,20 @@ def test_cli_demo(tmp_path):
         assert f["data"].shape == (32, 1, 128, 256)
         assert f["rfi_mask"].shape == (32, 128)
         assert json.loads(str(f["meta"]))["rfi_events"]
+
+
+def test_plot_and_empty_mask(tmp_path):
+    import pytest
+    pytest.importorskip("matplotlib")
+    from rfinject.cli import plot, pick_subint
+    from rfinject.demo import demo_archive
+    d = demo_archive()
+    _, _, t0 = inject_into(d["data"], d["weights"], d["freqs"], d["period"], d["dm"], d["t_sub"],
+                           {"rfi": {"events": []}}, 1)
+    assert t0["rfi_mask"].sum() == 0          # the pulse never enters the truth mask
+    cfg = {"rfi": {"events": [{"kind": "impulsive", "f_lo": 1200.0, "f_hi": 1600.0, "strength": 20.0,
+                               "width_s": 1.0e-3}]}}
+    data, _, t = inject_into(d["data"], d["weights"], d["freqs"], d["period"], d["dm"], d["t_sub"], cfg, 2)
+    assert pick_subint(t) == t["events"][0]["subint"]
+    plot(d["data"], data, t, d["freqs"], "test", tmp_path / "p.png")
+    assert (tmp_path / "p.png").stat().st_size > 1000

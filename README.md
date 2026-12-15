@@ -17,6 +17,15 @@ you know which cells are bad.
 
 ![custom events](docs/demo_custom_events.png)
 
+How to read the `--plot` figure. Columns 1 and 2 are **pulse phase × frequency**: the top row is
+summed over all subints, the bottom row is a single subint (by default the one with the strongest
+injected RFI; choose another with `--plot-subint N`). Column 3 is **subint (time) × frequency**:
+every (subint, channel) profile is collapsed over phase into one number, the rms across phase on
+top and the truth mask below. The dashed line marks the subint shown in the bottom row. Full-height
+red columns in the mask are broadband impulses (lightning-like) hitting every channel in that
+subint, not the pulse: the mask is built only from the injected RFI, so it is empty when no RFI is
+injected.
+
 ## Install
 
 ```bash

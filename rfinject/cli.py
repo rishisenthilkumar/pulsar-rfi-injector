@@ -36,7 +36,26 @@ def list_presets():
     print("environment random: in-band presets at random plus generic events")
 
 
-def plot(before, after, truth, freqs, title, path):
+def _pf(d, order):
+    """(npol, nchan, nbin) or summed cube -> channel x phase, baseline removed per channel."""
+    pf = d[0][order]
+    return pf - np.median(pf, axis=1, keepdims=True)
+
+
+def pick_subint(truth):
+    """Subint where the injected RFI is strongest (ignoring dropped cells)."""
+    p = np.where(truth["dropped"], 0.0, truth["rfi_power"]).sum(axis=1)
+    return int(np.argmax(p))
+
+
+def plot(before, after, truth, freqs, title, path, subint=None):
+    """Two rows x three columns.
+
+    Columns 1-2 are phase x frequency (top: summed over all subints, bottom: one subint).
+    Column 3 is subint x frequency: each cell is one (subint, channel) profile collapsed over
+    phase (top: rms across phase, bottom: truth mask). The dashed line marks the subint shown
+    in the bottom row.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -44,24 +63,37 @@ def plot(before, after, truth, freqs, title, path):
     order = np.argsort(freqs)
     f = freqs[order]
     nsub = after.shape[0]
-    fig, ax = plt.subplots(1, 4, figsize=(19, 4.6))
-    for a, d, t in ((ax[0], before, "before: phase-frequency"), (ax[1], after, "after: phase-frequency")):
-        pf = d[:, 0].sum(axis=0)[order]
-        pf = pf - np.median(pf, axis=1, keepdims=True)
-        v = np.percentile(np.abs(pf), 99.5)
-        a.imshow(pf, aspect="auto", origin="lower", extent=[0, 1, f.min(), f.max()], vmin=-0.3 * v, vmax=v)
-        a.set(xlabel="phase (turns)", ylabel="frequency (MHz)", title=t)
+    k = pick_subint(truth) if subint is None else int(subint)
+    fig, ax = plt.subplots(2, 3, figsize=(17, 8.6))
+    ext_pf = [0, 1, f.min(), f.max()]
+
+    rows = ((before.sum(axis=0), after.sum(axis=0), f"summed over all {nsub} subints"),
+            (before[k], after[k], f"subint {k} only"))
+    for r, (b, a, lab) in enumerate(rows):
+        pb, pa = _pf(b, order), _pf(a, order)
+        v = np.percentile(np.abs(pa), 99.5)
+        for c, (img, t) in enumerate(((pb, "before"), (pa, "after"))):
+            ax[r, c].imshow(img, aspect="auto", origin="lower", extent=ext_pf, vmin=-0.3 * v, vmax=v,
+                            interpolation="nearest")
+            ax[r, c].set(xlabel="pulse phase (turns)", ylabel="frequency (MHz)", title=f"{t}: {lab}")
+
+    ext_sf = [0, nsub, f.min(), f.max()]
     rms = after[:, 0].std(axis=-1).T[order]
-    ax[2].imshow(rms / np.median(rms), aspect="auto", origin="lower", interpolation="nearest",
-                 extent=[0, nsub, f.min(), f.max()], cmap="magma", vmin=0.8,
-                 vmax=np.percentile(rms / np.median(rms), 99))
-    ax[2].set(xlabel="subint", title="after: rms across phase / median")
+    rr = rms / np.median(rms)
+    ax[0, 2].imshow(rr, aspect="auto", origin="lower", interpolation="nearest", extent=ext_sf, cmap="magma",
+                    vmin=0.8, vmax=np.percentile(rr, 99))
+    ax[0, 2].set(xlabel="subint (time)", ylabel="frequency (MHz)",
+                 title="after: rms across phase, per subint x channel")
     m = np.ones(truth["rfi_mask"].T.shape + (3,))
     m[truth["rfi_mask"].T[order] > 0] = [0.85, 0.1, 0.1]
     m[truth["dropped"].T[order]] = [0.5, 0.5, 0.5]
-    ax[3].imshow(m, aspect="auto", origin="lower", interpolation="nearest", extent=[0, nsub, f.min(), f.max()])
-    ax[3].set(xlabel="subint", title="truth: RFI (red), dropped (grey)")
-    fig.suptitle(title)
+    ax[1, 2].imshow(m, aspect="auto", origin="lower", interpolation="nearest", extent=ext_sf)
+    ax[1, 2].set(xlabel="subint (time)", ylabel="frequency (MHz)",
+                 title="truth mask per subint x channel: RFI red, dropped grey")
+    for a in ax[:, 2]:
+        a.axvline(k + 0.5, color="c", ls="--", lw=1.2)
+    fig.suptitle(f"{title}   (columns 1-2: phase x frequency;  column 3: time x frequency, "
+                 f"dashed line = subint {k} shown in the bottom row)")
     fig.tight_layout()
     fig.savefig(path, dpi=80)
     plt.close(fig)
@@ -78,6 +110,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int)
     ap.add_argument("--write-archive", action="store_true", help="also write a modified PSRCHIVE archive")
     ap.add_argument("--plot", action="store_true", help="before/after PNG for each input")
+    ap.add_argument("--plot-subint", type=int, help="subint for the single-subint plot row "
+                    "(default: the one with the strongest injected RFI)")
     ap.add_argument("--list", action="store_true", help="list RFI presets and environments")
     ap.add_argument("--demo", action="store_true", help="inject into a built-in synthetic archive")
     a = ap.parse_args(argv)
@@ -122,7 +156,8 @@ def main(argv=None):
             write_archive_copy(src["archive"], data, w, out / f"{name}{ext}")
             msg += f" + {name}{ext}"
         if a.plot:
-            plot(np.asarray(src["data"]), data, truth, np.asarray(src["freqs"]), name, out / f"{name}.png")
+            plot(np.asarray(src["data"]), data, truth, np.asarray(src["freqs"]), name, out / f"{name}.png",
+                 subint=a.plot_subint)
             msg += f" + {name}.png"
         print(msg)
 
