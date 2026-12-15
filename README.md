@@ -47,6 +47,23 @@ mask are labelled on the right.
 
 ![wideband 800-3000 MHz](docs/demo_wideband_800_3000.png)
 
+## Interactive notebook
+
+If you would rather fill in a form than edit YAML:
+
+```bash
+pip install -e ".[notebook]"
+jupyter lab notebooks/rfinject_interactive.ipynb
+```
+
+The form has tabs for the data (your own file, or the synthetic demo pulsar), the demo pulsar's
+band, channels, bins and brightness, the RFI (site environment, extra emitters, strength, carrier
+modulation, your own emitters), the instrument (bandpass, dead channels, lost subints) and the
+output folder. **load example** fills in ready-made scenarios. Press **Inject RFI** to see the
+plot. The output folder gets the npz, the PNG and the exact YAML config used, so you can re-run
+any setting from the command line. From Python, `rfinject.interactive.run(...)` takes the same
+fields as keywords.
+
 ## Quick start
 
 ```bash

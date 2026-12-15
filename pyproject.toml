@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.22", "pyyaml>=6"]
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
+notebook = ["matplotlib>=3.5", "ipywidgets>=8", "jupyterlab"]
 test = ["pytest", "matplotlib>=3.5"]
 # PSRCHIVE archives need the psrchive Python bindings: conda install -c conda-forge psrchive
 

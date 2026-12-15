@@ -69,11 +69,11 @@ def _label_sources(a, events, mask, freqs, fmin, fmax):
                    arrowprops=dict(arrowstyle="-", lw=0.5, color="0.4"))
 
 
-def plot(before, after, truth, freqs, title, path):
-    """Three phase x frequency panels, summed over subints: pulse, pulse + RFI, RFI mask."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+def plot(before, after, truth, freqs, title, path=None):
+    """Three phase x frequency panels, summed over subints: pulse, pulse + RFI, RFI mask.
+
+    Saves a PNG when path is given; always returns the matplotlib Figure."""
+    from matplotlib.figure import Figure
 
     order = np.argsort(freqs)
     f = freqs[order]
@@ -86,7 +86,8 @@ def plot(before, after, truth, freqs, title, path):
     pb, pa = pf(before), pf(after)
     v = np.percentile(np.abs(pb), 99.5)           # same scale for both, set by the clean data
     tall = (f.max() - f.min()) > 1000
-    fig, ax = plt.subplots(1, 3, figsize=(16, 9.5 if tall else 4.8), sharey=True)
+    fig = Figure(figsize=(16, 9.5 if tall else 4.8))
+    ax = fig.subplots(1, 3, sharey=True)
     for a, img, t in ((ax[0], pb, "pulse"), (ax[1], pa, "pulse + injected RFI")):
         a.imshow(img, aspect="auto", origin="lower", extent=ext, vmin=-0.3 * v, vmax=v, interpolation="nearest")
         a.set(xlabel="phase (turns)", title=t)
@@ -101,8 +102,9 @@ def plot(before, after, truth, freqs, title, path):
     _label_sources(ax[2], truth.get("events", []), truth["rfi_mask_phase"], freqs, f.min(), f.max())
     fig.suptitle(title)
     fig.tight_layout()
-    fig.savefig(path, dpi=80)
-    plt.close(fig)
+    if path is not None:
+        fig.savefig(path, dpi=80)
+    return fig
 
 
 def main(argv=None):
@@ -129,41 +131,52 @@ def main(argv=None):
     cfg = yaml.safe_load(Path(a.config).read_text()) or {}
     seed = a.seed if a.seed is not None else cfg.get("seed")
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
 
     sources = []
     if a.demo:
-        from .demo import demo_archive
-        d = demo_archive(**(cfg.get("demo") or {}))
-        sources.append(("demo", dict(data=d["data"], weights=d["weights"], freqs=d["freqs"], name="demo",
-                                     group="demo", source="DEMO", period=d["period"], dm=d["dm"],
-                                     t_sub=d["t_sub"], dedispersed=True, centre_freq=None, archive=None)))
+        sources.append(("demo", demo_source(cfg.get("demo"))))
     for p in a.inputs:
         sources.append((p, load_any(p, a.period, a.dm, a.tobs)))
 
     for k, (path, src) in enumerate(sources):
-        data, w, truth = inject_into(src["data"], src["weights"], src["freqs"], src["period"], src["dm"],
-                                     src["t_sub"], cfg, None if seed is None else seed + k,
-                                     dedispersed=src["dedispersed"], centre_freq=src["centre_freq"])
-        name = src["name"] + "+rfi"
-        meta = {"injected_into": str(path), "config": cfg, "period": src["period"], "dm": src["dm"],
-                "t_sub": src["t_sub"], "dedispersed": src["dedispersed"], "rfi_events": truth["events"],
-                "sigma_per_channel": truth["sigma"]}
-        np.savez(out / f"{name}.npz", data=data, weights=w, freqs=src["freqs"], name=name, group=src["group"],
-                 source=src["source"], rfi_mask=truth["rfi_mask"], rfi_power=truth["rfi_power"],
-                 rfi_level=truth["rfi_level"], rfi_profile=truth["rfi_profile"],
-                 rfi_mask_phase=truth["rfi_mask_phase"], dropped=truth["dropped"].astype(np.uint8),
-                 meta=json.dumps(jsonable(meta)))
-        msg = (f"{path}: {len(truth['events'])} RFI events, {int(truth['rfi_mask'].sum())}/{truth['rfi_mask'].size} "
-               f"cells in truth mask, {int(truth['dropped'].sum())} dropped -> {out / (name + '.npz')}")
-        if a.write_archive and src["archive"] is not None:
-            ext = Path(path).suffix or ".ar"
-            write_archive_copy(src["archive"], data, w, out / f"{name}{ext}")
-            msg += f" + {name}{ext}"
-        if a.plot:
-            plot(np.asarray(src["data"]), data, truth, np.asarray(src["freqs"]), name, out / f"{name}.png")
-            msg += f" + {name}.png"
-        print(msg)
+        r = process(path, src, cfg, None if seed is None else seed + k, out, a.write_archive, a.plot)
+        print(r["summary"])
+
+
+def demo_source(demo_cfg=None):
+    from .demo import demo_archive
+    d = demo_archive(**(demo_cfg or {}))
+    return dict(data=d["data"], weights=d["weights"], freqs=d["freqs"], name="demo", group="demo", source="DEMO",
+                period=d["period"], dm=d["dm"], t_sub=d["t_sub"], dedispersed=True, centre_freq=None, archive=None)
+
+
+def process(path, src, cfg, seed, out, write_archive=False, make_plot=True):
+    """Inject into one loaded source and save npz (+ archive, + PNG). Returns a dict of results."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    data, w, truth = inject_into(src["data"], src["weights"], src["freqs"], src["period"], src["dm"],
+                                 src["t_sub"], cfg, seed, dedispersed=src["dedispersed"],
+                                 centre_freq=src["centre_freq"])
+    name = src["name"] + "+rfi"
+    meta = {"injected_into": str(path), "config": cfg, "period": src["period"], "dm": src["dm"],
+            "t_sub": src["t_sub"], "dedispersed": src["dedispersed"], "rfi_events": truth["events"],
+            "sigma_per_channel": truth["sigma"]}
+    files = [out / f"{name}.npz"]
+    np.savez(files[0], data=data, weights=w, freqs=src["freqs"], name=name, group=src["group"],
+             source=src["source"], rfi_mask=truth["rfi_mask"], rfi_power=truth["rfi_power"],
+             rfi_level=truth["rfi_level"], rfi_profile=truth["rfi_profile"],
+             rfi_mask_phase=truth["rfi_mask_phase"], dropped=truth["dropped"].astype(np.uint8),
+             meta=json.dumps(jsonable(meta)))
+    if write_archive and src.get("archive") is not None:
+        files.append(out / f"{name}{Path(str(path)).suffix or '.ar'}")
+        write_archive_copy(src["archive"], data, w, files[-1])
+    fig = None
+    if make_plot:
+        files.append(out / f"{name}.png")
+        fig = plot(np.asarray(src["data"]), data, truth, np.asarray(src["freqs"]), name, files[-1])
+    summary = (f"{path}: {len(truth['events'])} RFI events, {int(truth['rfi_mask'].sum())}/{truth['rfi_mask'].size} "
+               f"cells in truth mask, {int(truth['dropped'].sum())} dropped -> " + ", ".join(str(f) for f in files))
+    return dict(data=data, weights=w, truth=truth, files=files, figure=fig, summary=summary, name=name)
 
 
 if __name__ == "__main__":

@@ -102,3 +102,16 @@ def test_wideband_demo_config(tmp_path):
     srcs = {e["source"] for e in json.loads(str(d["meta"]))["rfi_events"]}
     assert {"GSM900", "WiFi_2G4", "GPS_L1", "Lightning"} <= srcs
     assert d["rfi_mask_phase"].shape == (1024, 512)
+
+
+def test_interactive_run(tmp_path):
+    pytest.importorskip("matplotlib")
+    from rfinject.interactive import build_config, run
+    cfg = build_config(environment="none", presets=["Lightning"], drop_ranges="1450-1470",
+                       custom_events="- {kind: cw, f_lo: 1300, f_hi: 1301, strength: 30}")
+    assert cfg["instrument"]["drop_ranges_mhz"] == [[1450.0, 1470.0]] and cfg["rfi"]["events"][0]["kind"] == "cw"
+    r = run(environment="none", presets=["Lightning"], out=str(tmp_path), seed=3)
+    assert r["sources"]["Lightning"] >= 1
+    assert all(f.exists() for f in r["files"])            # npz, png and the yaml config
+    with pytest.raises(ValueError):
+        build_config(not_a_parameter=1)
